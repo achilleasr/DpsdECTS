@@ -29,6 +29,6 @@ Instead of manually noting down and figuring out by yourself this tool shows eve
 - CSS Modules for styling (with `styled-jsx` for a few global styles)
 - Browser print API (`window.print()`) for PDF export
 - Course and timetable data stored as static JS modules, generated from the university's Excel sheets with python scripts and pandas library.
-- Deployed on Vercel
+- Deployed on Netlify
 
 

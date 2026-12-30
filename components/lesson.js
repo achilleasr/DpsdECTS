@@ -1,46 +1,32 @@
 import styles from "styles/First.module.css";
-import React, { useState } from "react";
+
+const SHORT_TYPE = {
+  "Υποχρεωτικό Επιλογής Κατεύθυνσης 1 (ΥΕΚ1)": "ΥΕΚ1 | ",
+  "Υποχρεωτικό Επιλογής Κατεύθυνσης 2 (ΥΕΚ2)": "ΥΕΚ2 | ",
+  "Υποχρεωτικό Επιλογής Κατεύθυνσης 3 (ΥΕΚ3)": "ΥΕΚ3 | ",
+};
 
 export default function Lesson({ data, onClick }) {
-  const [selected, setSelected] = useState(data.selected);
-  const callback = () => {
-    setSelected(!data.selected);
+  const toggle = () => {
     data.selected = !data.selected;
-    onClick(!data.selected);
-  };
-
-  const SmallType = (type1) => {
-    switch (type1) {
-      case "Ελεύθερης Επιλογής (ΕΕ)":
-        return "";
-      case "Υποχρεωτικό (Υ)":
-        return "";
-      case "Υποχρεωτικό Επιλογής Κατεύθυνσης 1 (ΥΕΚ1)":
-        return "ΥΕΚ1 | ";
-      case "Υποχρεωτικό Επιλογής Κατεύθυνσης 2 (ΥΕΚ2)":
-        return "ΥΕΚ2 | ";
-      case "Υποχρεωτικό Επιλογής Κατεύθυνσης 3 (ΥΕΚ3)":
-        return "ΥΕΚ3 | ";
-      default:
-        return "";
-    }
+    onClick();
   };
 
   return (
-    <div
-      onClick={callback}
-      className={`${data.selected ? styles.box2 : styles.box} 
-      ${data.code == "4356" && !data.selected && styles.ylika} 
-      `}
+    <button
+      type="button"
+      onClick={toggle}
+      aria-pressed={data.selected}
+      className={[
+        data.selected ? styles.box2 : styles.box,
+        data.code === "4356" ? styles.ylika : "",
+      ].join(" ")}
     >
-      <div>
-        {data.type == "Υποχρεωτικό (Υ)" && (
-          <span className={styles.mandatory}>! </span>
-        )}
+      <span>
+        {data.type === "Υποχρεωτικό (Υ)" && <span className={styles.mandatory}>! </span>}
         {data.name}
-      </div>
-      {/* <div>{data.type}</div> */}
-      <div>{SmallType(data.type) + " " + data.ects}</div>
-    </div>
+      </span>
+      <span>{(SHORT_TYPE[data.type] ?? "") + data.ects}</span>
+    </button>
   );
 }

@@ -1,250 +1,138 @@
 import Head from "next/head";
+import Link from "next/link";
+import { useRouter } from "next/router";
+import { useEffect, useState } from "react";
 import styles from "styles/First.module.css";
 import Lesson from "components/lesson.js";
-import React, { useState, useEffect, useCallback } from "react";
-import {
-  hardcodedSemesterToggles,
-  hardcodedLessons,
-} from "components/hardcoded.js";
-import Link from "next/link";
 import Semester from "components/semester.js";
-import { useRouter } from "next/router";
+import { hardcodedLessons } from "components/hardcoded.js";
 
-function Home() {
-  const [lessonsState, setLessonsState] = useState(hardcodedLessons);
-  const [ects, setEcts] = useState(0);
-  const [semesterToggle, setSemesterToggle] = useState(
-    hardcodedSemesterToggles
-  );
+const TOTAL = 300;
+const MANDATORY = "Υποχρεωτικό (Υ)";
+const DIRECTIONS = ["Interaction Design", "Computer-Aided Design", "Service Design"];
+const STUDIOS = ["7313", "7323", "7333"]; // Studio 7α, 7β, 7γ
 
-  const calculateEcts = () => {
-    let num = 0;
-    for (let i = 0; i < lessonsState.length; i++) {
-      if (lessonsState[i].selected) {
-        num += parseInt(lessonsState[i].ects);
-      }
-    }
-    setEcts(num);
-  };
-
-  const calculateMandatory = () => {
-    let num = 0;
-    for (let i = 0; i < lessonsState.length; i++) {
-      if (
-        lessonsState[i].selected == false &&
-        lessonsState[i].type == "Υποχρεωτικό (Υ)"
-      ) {
-        num += parseInt(lessonsState[i].ects);
-      }
-    }
-    return num;
-  };
-
-  const semester = (k: number) => {
-    return (
-      <div>
-        {lessonsState.map((lesson) => {
-          return (
-            <div key={lesson.name}>
-              {parseInt(lesson.semester) == k ? (
-                <Lesson data={lesson} onClick={calculateEcts} />
-              ) : (
-                <div></div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    );
-  };
-
-  const handleClick = (j: number) => {
-    let liss = semesterToggle;
-    liss[j] = !semesterToggle[j];
-
-    for (let i = 0; i < lessonsState.length; i++) {
-      if (parseInt(lessonsState[i].semester) == j + 1) {
-        lessonsState[i].selected = liss[j];
-      }
-    }
-
-    setSemesterToggle(liss);
-    // console.log(semesterToggle);
-    calculateEcts();
-  };
-
-  const Mandatory = () => (
-    <>
-      {calculateMandatory() > 0 && (
-        <div className={styles.line}>
-          +<br />
-          <hr />
-          <div className={styles.result1Left}>{calculateMandatory()}</div>
-          <div className={styles.result1Right}> ects από υποχρεωτικά</div>
-          <div className={styles.ects}>
-            ECTS = {ects + calculateMandatory()}
-          </div>
-          <div className={styles.ects2}>
-            Υπολειπόμενα ECTS = {300 - ects - calculateMandatory()}
-          </div>
-        </div>
-      )}
-    </>
-  );
-
-  const sendCodes = () => {
-    let selected = [];
-    for (let i = 0; i < lessonsState.length; i++) {
-      if (lessonsState[i].selected) {
-        selected.push(parseInt(lessonsState[i].code));
-      }
-    }
-    return selected;
-  };
-
+export default function Home() {
+  const [lessons, setLessons] = useState(hardcodedLessons);
   const router = useRouter();
-  const codesProp = router.query.codesProp;
-  useEffect(() => {
-    calculateEcts();
-  }, []);
+  // Lesson changes data.selected itself, so a new array is enough to re-render.
+  const refresh = () => setLessons((prev) => [...prev]);
 
-  const howManyOfType = (t: number) => {
-    let typeName = "";
-    switch (t) {
-      case 1:
-        typeName = "Υποχρεωτικό Επιλογής Κατεύθυνσης 1 (ΥΕΚ1)";
-        break;
-      case 2:
-        typeName = "Υποχρεωτικό Επιλογής Κατεύθυνσης 2 (ΥΕΚ2)";
-        break;
-      case 3:
-        typeName = "Υποχρεωτικό Επιλογής Κατεύθυνσης 3 (ΥΕΚ3)";
-        break;
+  // Restore the selection from the URL (for example after a page reload).
+  useEffect(() => {
+    if (!router.isReady) return;
+    try {
+      const codes: number[] = JSON.parse(String(router.query.codesProp ?? "[]"));
+      lessons.forEach((l) => {
+        if (codes.includes(parseInt(l.code))) l.selected = true;
+      });
+      refresh();
+    } catch {
+      // Ignore a broken link.
     }
-    let num = 0;
-    for (let i = 0; i < lessonsState.length; i++) {
-      if (
-        lessonsState[i].selected === true &&
-        lessonsState[i].type === typeName
-      ) {
-        num++;
-      }
-    }
-    return num;
+  }, [router.isReady]);
+
+  const selected = lessons.filter((l) => l.selected);
+  const missing = lessons.filter((l) => !l.selected && l.type === MANDATORY);
+  const ects = selected.reduce((sum, l) => sum + parseInt(l.ects), 0);
+  const directions = DIRECTIONS.map((name, i) => {
+    const type = `Υποχρεωτικό Επιλογής Κατεύθυνσης ${i + 1} (ΥΕΚ${i + 1})`;
+    return {
+      name,
+      count: selected.filter((l) => l.type === type && !STUDIOS.includes(l.code)).length,
+      studio: selected.some((l) => l.code === STUDIOS[i]),
+    };
+  });
+  // The major is a direction that meets the whole rule, otherwise the closest one.
+  const meetsRule = (m: number) =>
+    directions[m].studio && directions.every((d, i) => d.count >= (i === m ? 4 : 2));
+  const score = (m: number) =>
+    Number(directions[m].studio) +
+    directions.reduce((sum, d, i) => sum + Math.min(d.count, i === m ? 4 : 2), 0);
+  const best = [0, 1, 2].reduce((a, b) => (score(b) > score(a) ? b : a));
+  const major = [0, 1, 2].find(meetsRule) ?? best;
+  const directionsMet = meetsRule(major);
+  const done = ects >= TOTAL && missing.length === 0 && directionsMet;
+
+  const inSemester = (n: number) => lessons.filter((l) => parseInt(l.semester) === n);
+  // A semester is ticked only when every one of its courses is selected.
+  const toggles = Array.from({ length: 10 }, (_, i) => inSemester(i + 1).every((l) => l.selected));
+
+  const toggleSemester = (j: number) => {
+    inSemester(j + 1).forEach((l) => (l.selected = !toggles[j]));
+    refresh();
   };
+
+  const semester = (k: number) => (
+    <div>
+      {inSemester(k).map((l) => (
+          <Lesson key={l.code} data={l} onClick={refresh} />
+        ))}
+    </div>
+  );
+
   return (
     <>
       <Head>
         <title>ECTS Calculator</title>
-        {/* <meta name="description" content="Generated by create next app" /> */}
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="icon" href="/LOGO.ico" />
       </Head>
 
-      <main>
-        <Link
-          href={{
-            pathname: "/programme",
-            query: {
-              codesProp: JSON.stringify(sendCodes()),
-            },
-          }}
-        >
-          <svg
-            className={styles.calendarIcon}
-            viewBox="0 0 209 334"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <path d="M21 21L167 167L21 313" stroke="black" strokeWidth="58" />
-          </svg>
-        </Link>
-
-        <div className={styles.container}>
-          {[...Array(10)].map((_, i) => (
-            <Semester
-              key={i}
-              i={i}
-              semesterToggle={semesterToggle}
-              semester={semester}
-              handleClick={handleClick}
-            />
+      <main className={styles.layout}>
+        <div>
+          {Array.from({ length: 10 }, (_, i) => (
+            <Semester key={i} i={i} semesterToggle={toggles} semester={semester} handleClick={toggleSemester} />
           ))}
         </div>
 
-        <div className={styles.containerRight}>
-          <div className={styles.topFlexBox}>
-            <div>
-              <div className={styles.ects}>ECTS = {ects}</div>
-              {300 - ects > 0 || calculateMandatory() > 0 ? (
-                <div className={styles.ects2}>
-                  Υπολειπόμενα ECTS = {300 - ects}
-                </div>
-              ) : (
-                <div className={styles.ectsPassed}>
-                  <img
-                    className={styles.smiley}
-                    src="/smiley.svg"
-                    alt="Graduated Happily"
-                  />
-                </div>
-              )}
-            </div>
-            <div className={styles.flexRight}>
-              <div>Interaction Design: {howManyOfType(1)} </div>
-              <div>Computer-Aided Design: {howManyOfType(2)} </div>
-              <div>Service Design: {howManyOfType(3)} </div>
-            </div>
+        <aside className={styles.containerRight}>
+          <div className={styles.ects}>ECTS {ects} / {TOTAL}</div>
+          <div className={styles.bar}>
+            <div style={{ width: `${Math.min(100, (ects / TOTAL) * 100)}%` }} />
           </div>
-          {calculateMandatory() > 0 && (
-            <>
-              Υποχρεωτικά
-              <hr />
-            </>
+          <div className={styles.ects2}>Υπολειπόμενα ECTS: {Math.max(0, TOTAL - ects)}</div>
+          {done && <img className={styles.smiley} src="/smiley.svg" alt="Έτοιμος για πτυχίο" />}
+
+          <div className={styles.directions}>
+            <div>
+              <strong>Κατεύθυνση {directionsMet ? "✓" : ""}</strong>
+            </div>
+            {directions.map((d, i) => (
+              <div key={d.name}>
+                {d.name}
+                {score(best) > 0 && i === major ? " (κύρια)" : ""}: {d.count}/{i === major ? 4 : 2}
+                {i === major && `, Στούντιο 7: ${d.studio ? "✓" : "✗"}`}
+              </div>
+            ))}
+          </div>
+
+          {missing.length > 0 && (
+            <details>
+              <summary>Υποχρεωτικά που λείπουν ({missing.length})</summary>
+              {missing.map((l) => (
+                <div key={l.code} className={styles.additionContainer}>
+                  <span>{l.name}</span>
+                  <span>{l.ects}</span>
+                </div>
+              ))}
+            </details>
           )}
 
-          {lessonsState.map((lesson) => {
-            return (
-              <div key={lesson.code}>
-                {lesson.selected == false &&
-                lesson.type == "Υποχρεωτικό (Υ)" ? (
-                  <div className={styles.additionContainer}>
-                    <div className={styles.additionName}>{lesson.name}</div>
-                    <div className={styles.additionEcts}>{lesson.ects}</div>
-                  </div>
-                ) : (
-                  <div></div>
-                )}
-              </div>
-            );
-          })}
-          {/* <Mandatory /> */}
-        </div>
+          <Link
+            className={styles.nav}
+            href={{ pathname: "/programme", query: { codesProp: JSON.stringify(selected.map((l) => parseInt(l.code))) } }}
+          >
+            Δες το πρόγραμμα
+          </Link>
+        </aside>
       </main>
 
-      <style jsx global>{`
-        html,
-        body {
-          max-width: 100vw;
-          overflow-y: overlay;
-        }
-        body {
-          color: black;
-          background: white;
-          margin: 0px;
-          font-family: GeomLight;
-        }
-      `}</style>
-
-      <footer>
-        <div className={styles.credits}>
-          <a href="https://github.com/achilleasr/DpsdECTS" target="_blank">
-            <img src="/logoT.png" width="36" height="36" />
-          </a>
-        </div>
+      <footer className={styles.credits}>
+        <a href="https://github.com/achilleasr/DpsdECTS" target="_blank" rel="noreferrer">
+          <img src="/logoT.png" width="36" height="36" alt="GitHub" />
+        </a>
       </footer>
     </>
   );
 }
-
-export default Home;
